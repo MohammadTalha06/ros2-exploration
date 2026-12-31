@@ -1,6 +1,6 @@
 # ROS 2 Exploration
 
-Three small ROS 2 projects I did for my robotics club in February and March 2026. The first one only measures how far a turtle has walked from a corner. By the third, I click a point on a map and the robot drives there by itself.
+Three ROS 2 projects I did for my CRISS Robotics Club Recruitment. The first one only measures how far a turtle has walked from a corner. By the third, I click a point on a map and the robot drives there by itself.
 
 ![Turtlesim running with my distance node](01_turtlesim_distance/media/turtlesim.png)
 
