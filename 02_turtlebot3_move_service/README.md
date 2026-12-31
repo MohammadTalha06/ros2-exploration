@@ -1,64 +1,62 @@
-# 2. Move forward for N seconds
+# Move for N seconds
 
-This project drives a simulated TurtleBot3. You give it a number of seconds, and it moves forward for that long and then stops.
+Give it a number, and the simulated TurtleBot3 drives forward for that many seconds and stops.
 
-## The idea
+```bash
+ros2 run turtlebot3_move_service client 5
+```
 
-A topic is like a radio: someone keeps talking and anyone can listen. That suits data that never stops, like position.
+## Why a service
 
-Here we want something different: ask once, have the job done, and get told when it is finished. ROS 2 calls that a **service**. It works like a phone call.
+In the turtle project the data never stops, so a topic made sense. This is different. I want to ask for one thing, once, and know when it is done. In ROS 2 that is a service: the client asks, the server does the job and answers.
 
-- The **client** makes the request: "move for 5 seconds".
-- The **server** does the work and replies.
+My first version wasn't a service at all. It was one script that read the number and published the speed itself. It could move the robot, but only that script could use it. With a server running, any node can ask for the same move.
 
-~~~text
-client  --(5 seconds)-->  server  --(speed)-->  /cmd_vel  -->  robot
-client  <----(done)-----  server
-~~~
+## What the server does
 
-Wheels do not understand "move for 5 seconds". They only understand speed. So the server breaks the job into three steps:
+A robot doesn't understand "go for 5 seconds". It only takes a speed, on `/cmd_vel`. So the server:
 
-1. Set the forward speed to 1 m/s.
-2. Wait for the requested time.
-3. Set the speed to 0.
+1. publishes 1 m/s
+2. sleeps for the number of seconds you gave
+3. publishes 0
 
-Step 3 matters. Without it, nothing tells the robot to stop.
+The zero is the important one. The robot keeps the last speed it was told, so without it nothing says stop.
 
-## Run it
+Before all that there is a `time.sleep(1)`. I added it in the first script: a new publisher needs a moment to connect to whoever is listening, and a message sent before that can simply get lost. I kept it in the server too.
 
-You need the TurtleBot3 simulation packages installed. Copy this folder into the src folder of your ROS 2 workspace, then:
+Code: [server.py](turtlebot3_move_service/server.py) and [client.py](turtlebot3_move_service/client.py).
 
-~~~bash
-cd ~/ros2_ws
+## Running it
+
+You need the TurtleBot3 simulation packages. Build from your workspace, with this repo inside `src`:
+
+```bash
 colcon build --packages-select turtlebot3_move_service
 source install/setup.bash
-~~~
+```
 
-Use three terminals. Load ROS 2 in each one first, and run the source line above in Terminals 2 and 3.
+Terminal 1, the simulated world:
 
-~~~bash
-# Terminal 1: open the simulated world
+```bash
 export TURTLEBOT3_MODEL=burger
 ros2 launch turtlebot3_gazebo turtlebot3_world.launch.py
+```
 
-# Terminal 2: start the server and leave it running
+Terminal 2, the server. Leave it running:
+
+```bash
 ros2 run turtlebot3_move_service server
+```
 
-# Terminal 3: move forward for 5 seconds
+Terminal 3, the request:
+
+```bash
 ros2 run turtlebot3_move_service client 5
-~~~
+```
 
-## Good to know
+## Things I'd change
 
-- The request uses AddTwoInts, a ready-made ROS 2 example type. The first number carries the seconds and the second is not used.
-- The server handles one request at a time, because it waits while the robot moves.
-- This is for simulation. A real TurtleBot3 Burger has a top speed of about 0.22 m/s, so 1 m/s is too fast for it.
-- It does not look for obstacles. Leave enough space in front of the robot.
-
-## Demo
-
-> **Video goes here:** the robot moving after the client command is run.
-
-<!-- After uploading media/move_demo.mp4, delete the line above and uncomment this:
-[Watch the demo video](media/move_demo.mp4)
--->
+- The request type is `AddTwoInts`, borrowed from the ROS 2 examples. Seconds go in `a`, and `b` is always 0. A proper custom service type would be cleaner.
+- `time.sleep` blocks the server, so you can't cancel a move halfway. An action would fit better for that.
+- It doesn't look where it's going. If there is a wall 3 metres ahead and you ask for 5 seconds, it will hit the wall.
+- 1 m/s is fine in simulation, but a real Burger tops out at about 0.22 m/s.
