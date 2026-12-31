@@ -1,86 +1,67 @@
-# 3. Map a place, then drive through it alone
+# Mapping and navigation
 
-Here the simulated TurtleBot3 first builds a map of its world. Then I pick a point on that map and the robot drives there by itself.
+The TurtleBot3 maps a world it has never seen, then drives to any point I click on that map.
 
-I did not write custom code for this one. I used existing ROS 2 packages and learned how the parts work together.
+**[Demo video](navigation_demo.mp4.mp4)** (23 MB, GitHub won't preview it, so use "View raw" to download)
 
-## The idea
+I wrote no code for this one. It is all existing packages, launched in the right order. The work was in understanding what each one does and why it has to be there.
 
-To get anywhere on its own, a robot has to answer three questions:
+## What has to happen
 
-1. **What does this place look like?** That needs a map.
-2. **Where am I on the map?** That is called localization.
-3. **How do I get there without hitting anything?** That is path planning.
+Think about finding your way in a building you don't know. You need a map, you need to know where you are on it, and only then can you plan a way to the door. A robot needs the same three things.
 
-### Making the map
+### The map
 
-The robot has a laser scanner that measures the distance to things around it. As it moves, those measurements are joined into one map.
+The robot has a laser that measures how far away things are, all around it. Drive it around, join all those measurements, and you get a map.
 
-There is a catch. To draw the map, the robot must know where it is. To know where it is, it needs a map. Solving both together is called **SLAM** (Simultaneous Localization and Mapping). I used **Cartographer** for this.
+The annoying part is that you need your position to draw the map, and you need the map to find your position. SLAM (Simultaneous Localization and Mapping) works out both together. I used Cartographer for it.
 
-### Driving by itself
+My map came out as 208 x 208 pixels at 5 cm per pixel, so roughly a 10 m square.
 
-**Nav2** handles the second half. Its main parts are:
+### Driving on it
 
-- **AMCL** estimates where the robot is by comparing the laser readings with the map.
-- **The global costmap** covers the whole map and marks which areas are safe or risky.
-- **The local costmap** covers the area close to the robot and updates as it moves.
-- **The planner** finds a route to the goal.
-- **The controller** turns that route into wheel speeds.
+Nav2 does this part. These are the pieces I had to understand:
 
-## Run it
+- AMCL guesses where the robot is by checking which spot on the map matches what the laser sees right now.
+- Costmaps mark where it is safe to drive. The global one covers the whole map. The local one is just the area around the robot and keeps updating, so it can catch things that aren't on the map.
+- The planner picks the route, using a search like Dijkstra or A*.
+- The controller follows that route, which in the end means sending speeds to `/cmd_vel`, the same topic I used by hand in the [move service](../02_turtlebot3_move_service).
 
-I used ROS 2 Foxy. Run these two lines in every terminal, or add them to your .bashrc file so they load automatically:
+## Running it
 
-~~~bash
+I used ROS 2 Foxy. Every terminal needs these two lines, so I put them in `.bashrc`:
+
+```bash
 source /opt/ros/foxy/setup.bash
 export TURTLEBOT3_MODEL=burger
-~~~
+```
 
-### Part A: make the map
+**Make the map**, one terminal each:
 
-~~~bash
-# Terminal 1: open the simulated world
+```bash
+# the simulated world
 ros2 launch turtlebot3_gazebo turtlebot3_world.launch.py
 
-# Terminal 2: start mapping (this also opens RViz)
+# SLAM, this also opens RViz
 ros2 launch turtlebot3_cartographer cartographer.launch.py use_sim_time:=True
 
-# Terminal 3: drive around with the keyboard until the map looks complete
+# drive around until the map has no big gaps
 ros2 run turtlebot3_teleop teleop_keyboard
 
-# Terminal 4: save the map
+# save it
 ros2 run nav2_map_server map_saver_cli -f ~/map
-~~~
+```
 
-The last command creates two files. map.pgm is the picture of the map, and map.yaml holds its details, such as the scale.
+Saving gives two files in the home folder: `map.pgm` is the picture, and `map.yaml` has the scale and origin.
 
-### Part B: drive on its own
+**Navigate.** Close Cartographer and the keyboard node, keep Gazebo open, then:
 
-Stop the mapping and keyboard terminals, but keep the simulated world open. Then:
-
-~~~bash
+```bash
 ros2 launch turtlebot3_navigation2 navigation2.launch.py use_sim_time:=True map:=$HOME/map.yaml
-~~~
+```
 
-In RViz:
+In RViz, click **2D Pose Estimate** and show it where the robot is and which way it faces. Then click **Navigation2 Goal** and pick a spot. The robot goes there on its own.
 
-1. Click **2D Pose Estimate** and mark where the robot is now.
-2. Click **Navigation2 Goal** and pick where it should go.
+## Don't skip use_sim_time
 
-## Good to know
-
-- **use_sim_time** tells every program to follow the simulator clock. My virtual machine ran slowly, and without this setting the programs went out of sync and gave errors.
-- **ros2 run** starts one node. **ros2 launch** can start many together.
-
-## Demo
-
-> **Map image goes here:** the finished map.
-
-> **Video goes here:** the robot driving to a chosen point.
-
-<!-- After uploading the files to media/, delete the two lines above and uncomment these:
-![Finished map](media/map.png)
-
-[Watch the navigation video](media/navigation_demo.mp4)
--->
+My VM is slow, so time in the simulator runs slower than real time. If some nodes follow the real clock and others follow the simulator, they stop agreeing on when things happened, go out of sync and throw errors. `use_sim_time:=True` puts them all on the simulator's clock.
