@@ -1,61 +1,43 @@
-# 1. How far is the turtle?
+# Turtle distance
 
-Turtlesim is a small 2D simulator that comes with ROS 2. It shows a turtle in a window and keeps announcing where that turtle is.
+A node that tells you how far the turtlesim turtle is from the corner of its window.
 
-This node listens to the position, works out how far the turtle is from the corner (0, 0), and announces that distance for anyone else to use.
+![Turtlesim with the distance printing in the terminals](media/turtlesim.png)
 
-## The idea
+Top right is the output of `/turtle1/distance_from_origin`. The yellow text on the left is me driving the turtle into the wall. The window ends at about 11.1, so it complains and holds the turtle there.
 
-A robot is many small programs that need to share information. In ROS 2, each program is a **node**, and nodes share information over named channels called **topics**.
+## How it works
 
-- A **subscriber** listens to a topic.
-- A **publisher** talks on a topic.
+Turtlesim keeps publishing the turtle's position on `/turtle1/pose`. My node subscribes to that, takes x and y, and publishes one number back out:
 
-This node does both:
+```
+/turtle1/pose  ->  distance_node  ->  /turtle1/distance_from_origin
+```
 
-~~~text
-/turtle1/pose  -->  distance_node  -->  /turtle1/distance_from_origin
-  (x, y)            does the maths        one number
-~~~
+The number is just Pythagoras. (0, 0) is the bottom left corner, x is how far right the turtle is, y is how far up, so the straight line between them is `sqrt(x^2 + y^2)`.
 
-The maths is Pythagoras. If the turtle is x steps across and y steps up, the straight-line distance is:
+There is no loop in the code asking "where is the turtle now?". ROS 2 calls `calculate_distance` every time a new position comes in, and the node does nothing in between.
 
-~~~text
-distance = sqrt(x^2 + y^2)
-~~~
+The code is in [distance_publisher.py](distance_calculator/distance_publisher.py).
 
-The node never asks for the position. Each time a new one arrives, ROS 2 calls the calculate_distance function.
+## Running it
 
-## Run it
+Build it first (from your workspace, with this repo inside `src`):
 
-Copy this folder into the src folder of your ROS 2 workspace, then:
-
-~~~bash
-cd ~/ros2_ws
+```bash
 colcon build --packages-select distance_calculator
 source install/setup.bash
-~~~
+```
 
-Use four terminals. Load ROS 2 in each one first, and run the source line above in Terminal 2.
+Then one command per terminal:
 
-~~~bash
-# Terminal 1: open the turtle window
+```bash
 ros2 run turtlesim turtlesim_node
-
-# Terminal 2: start this node
 ros2 run distance_calculator distance_publisher
-
-# Terminal 3: drive the turtle with the arrow keys
 ros2 run turtlesim turtle_teleop_key
-
-# Terminal 4: watch the distance change
 ros2 topic echo /turtle1/distance_from_origin
-~~~
+```
 
-## Demo
+Click on the `turtle_teleop_key` terminal before using the arrow keys, otherwise the turtle won't move.
 
-> **Image goes here:** the turtle window next to the terminal printing distances.
-
-<!-- After uploading media/turtlesim_demo.png, delete the line above and uncomment this:
-![Turtlesim with live distance output](media/turtlesim_demo.png)
--->
+If `ros2 run` can't find the package, that terminal probably hasn't sourced `install/setup.bash`.
